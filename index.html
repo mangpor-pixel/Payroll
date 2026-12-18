@@ -22,6 +22,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 input,select{background:var(--pan);border:1px solid var(--ln);border-radius:8px;padding:8px 10px;font-size:16px;min-height:40px}
 .num{font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#memberBox{display:none!important}
 </style>
 </head>
 <body>
@@ -390,6 +391,75 @@ nav a.on{color:#fff;background:rgb(255 90 31/.16);box-shadow:inset 3px 0 0 var(-
 <div class="ov" id="ov2" hidden style="justify-content:center;align-items:center"><div class="modal" id="mdl" role="dialog" aria-modal="true"></div></div>
 
 <script>
+/* ---------- standalone backend: Google Sheet via Apps Script ---------- */
+(function(){if(window.claude)return;
+const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+let URL_=LS.get('pr_url')||'',TOK=LS.get('pr_tok')||'',ME=null,SSID='';try{ME=JSON.parse(LS.get('pr_me')||'null');SSID=LS.get('pr_ss')||''}catch(e){}
+const SA=window.__SA={get role(){return ME?.role},get me(){return ME}};
+async function post(body,noAuth){if(!URL_)throw new Error('NO_URL');
+ const r=await fetch(URL_,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(noAuth?body:{...body,token:TOK}),redirect:'follow'});
+ const j=await r.json();if(j&&j.error){const e=new Error(j.error);e.code=j.error;throw e}return j}
+/* ----- login overlay ----- */
+function loginUI(msg){return new Promise(res=>{let o=document.getElementById('saLogin');if(o)o.remove();o=document.createElement('div');o.id='saLogin';
+ o.innerHTML=`<style>#saLogin{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0f1218;font-family:"IBM Plex Sans Thai",Tahoma,sans-serif;padding:16px}
+ #saLogin form{background:#fff;color:#111;border-radius:16px;padding:28px;width:min(400px,100%);box-shadow:0 20px 60px rgba(0,0,0,.4);display:grid;gap:12px}
+ #saLogin h2{margin:0;font-size:22px;display:flex;gap:10px;align-items:center}#saLogin h2 img{width:36px;height:36px;border-radius:9px}
+ #saLogin label{display:grid;gap:4px;font-size:13px;color:#555}#saLogin input{font:inherit;font-size:15px;padding:10px 12px;border:1px solid #ccd;border-radius:9px}
+ #saLogin button{font:inherit;font-size:15px;font-weight:600;padding:11px;border:0;border-radius:10px;background:#1e4a8f;color:#fff;cursor:pointer}
+ #saLogin .m{color:#c21d1d;font-size:13px;min-height:1em;margin:0}#saLogin .u{font-size:12px;color:#888;background:none;padding:0;text-align:left;text-decoration:underline;font-weight:400;color:#557}</style>
+ <form autocomplete="on"><h2>${document.querySelector('h1 .logo')?`<img src="${document.querySelector('h1 .logo').src}" alt="">`:''}Payroll</h2>
+ <label id="saUrlL"${URL_?' hidden':''}>ลิงก์ Web App ของฐานข้อมูล (ได้จาก Apps Script → Deploy)<input id="saUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${URL_.replace(/"/g,'')}"></label>
+ <label>ชื่อผู้ใช้<input id="saUser" autocomplete="username" required value="${(LS.get('pr_user')||'').replace(/"/g,'')}"></label>
+ <label>รหัสผ่าน<input id="saPass" type="password" autocomplete="current-password" required></label>
+ <p class="m" id="saMsg">${msg||''}</p><button type="submit">เข้าสู่ระบบ</button>${URL_?'<button type="button" class="u" id="saChg">เปลี่ยนลิงก์ฐานข้อมูล</button>':''}</form>`;
+ document.body.appendChild(o);const f=o.querySelector('form'),m=o.querySelector('#saMsg');
+ o.querySelector('#saChg')?.addEventListener('click',()=>{o.querySelector('#saUrlL').hidden=false});
+ (o.querySelector('#saUser').value?o.querySelector('#saPass'):o.querySelector('#saUser')).focus();
+ f.addEventListener('submit',async ev=>{ev.preventDefault();const u=o.querySelector('#saUrl').value.trim();if(!/^https:\/\/script\.google(usercontent)?\.com\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(u)){m.textContent='ใส่ลิงก์ Web App ที่ขึ้นต้นด้วย https://script.google.com/';o.querySelector('#saUrlL').hidden=false;return}
+  URL_=u;const b=f.querySelector('button[type=submit]');b.disabled=true;b.textContent='กำลังเข้าสู่ระบบ…';m.textContent='';
+  try{const j=await post({op:'login',user:o.querySelector('#saUser').value,pass:o.querySelector('#saPass').value},true);
+   TOK=j.token;ME=j.me;SSID=j.ssid||'';LS.set('pr_url',URL_);LS.set('pr_tok',TOK);LS.set('pr_me',JSON.stringify(ME));LS.set('pr_ss',SSID);LS.set('pr_user',o.querySelector('#saUser').value);o.remove();res()}
+  catch(e){m.textContent=e.code==='LOGIN'?'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง':'เชื่อมต่อฐานข้อมูลไม่ได้ — ตรวจลิงก์ Web App และการตั้งค่า Who has access: Anyone';b.disabled=false;b.textContent='เข้าสู่ระบบ'}})})}
+let relog=null;
+async function call(body){for(let i=0;i<2;i++){try{return await post(body)}catch(e){if(e.code!=='AUTH')throw e;relog=relog||loginUI('หมดเวลาการเข้าสู่ระบบ — กรุณาเข้าสู่ระบบอีกครั้ง').then(()=>{relog=null;if(prevUid&&ME?.uid!==prevUid)location.reload()});await relog}}throw new Error('AUTH')}
+let prevUid=null;
+/* ----- data cache ----- */
+const C=new Map(),TS=new Map(),pend=new Map(),subs=new Set();let since=0,queue=[],flushT=null,ready=null,polling=null;
+const clone=x=>x==null?x:JSON.parse(JSON.stringify(x));
+const docSnap=(p)=>{const d=C.get(p);return{id:p.split('/')[1],exists:d!==undefined,data:()=>clone(d)}};
+function colSnap(c,w){const docs=[];for(const [p,d] of C){if(p.slice(0,p.indexOf('/'))!==c)continue;if(w&&d?.[w[0]]!==w[1])continue;docs.push({id:p.slice(c.length+1),exists:true,data:()=>clone(d)})}return{docs,size:docs.length,empty:!docs.length,forEach:f=>docs.forEach(f)}}
+function notify(paths){for(const s of subs){if(s.p?paths.has(s.p):[...paths].some(p=>p.startsWith(s.c+'/'))){try{s.cb(s.p?docSnap(s.p):colSnap(s.c,s.w))}catch(e){console.error(e)}}}}
+function apply(rows){const ch=new Set();for(const r of rows){if(pend.has(r.p))continue;if((TS.get(r.p)||0)>=r.t)continue;TS.set(r.p,r.t);if(r.d==null){if(C.has(r.p)){C.delete(r.p);ch.add(r.p)}}else{let v;try{v=JSON.parse(r.d)}catch(e){continue}C.set(r.p,v);ch.add(r.p)}}if(ch.size)notify(ch)}
+async function pull(){const j=await call({op:'pull',since});apply(j.rows||[]);since=Math.max(since,j.ts||0)}
+let status=null;function showStatus(t,bad){if(!status){status=document.createElement('div');status.style.cssText='position:fixed;right:14px;bottom:14px;z-index:9000;font:13px "IBM Plex Sans Thai",Tahoma,sans-serif;padding:8px 12px;border-radius:9px;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:320px';document.body.appendChild(status)}status.textContent=t;status.style.background=bad?'#c21d1d':'#1f2937';status.style.color='#fff';status.hidden=!t}
+let waiters=[],chain=Promise.resolve();
+function flush(){flushT=null;if(!queue.length)return;const ops=queue,ws=waiters;queue=[];waiters=[];const paths=ops.map(o=>o.p);
+ chain=chain.then(async()=>{const done=p=>{const n=(pend.get(p)||1)-1;n>0?pend.set(p,n):pend.delete(p)};
+  try{showStatus('กำลังบันทึก…');const j=await call({op:'write',ops});paths.forEach((p,i)=>{TS.set(p,(j.ts||0)-ops.length+i);done(p)});if(!queue.length)showStatus('');ws.forEach(w=>w.res())}
+  catch(e){paths.forEach(done);showStatus(e.code==='FORBIDDEN'?'คุณไม่มีสิทธิ์แก้ไขข้อมูลนี้':'บันทึกไม่สำเร็จ — ตรวจอินเทอร์เน็ตแล้วลองใหม่',true);setTimeout(()=>showStatus(''),6000);since=0;pull().catch(()=>{});ws.forEach(w=>w.rej(e))}})}
+function write(p,d){if(p.startsWith('members/'))return Promise.resolve();if(d===undefined)C.delete(p);else C.set(p,clone(d));pend.set(p,(pend.get(p)||0)+1);queue=queue.filter(o=>{if(o.p===p){const n=(pend.get(p)||1)-1;n>0?pend.set(p,n):pend.delete(p);return false}return true});queue.push({p,d:d===undefined?null:JSON.stringify(d)});notify(new Set([p]));
+ return new Promise((res,rej)=>{waiters.push({res,rej});clearTimeout(flushT);flushT=setTimeout(flush,350)})}
+function docRef(p){return{id:p.split('/')[1],get:async()=>docSnap(p),set:(d,o)=>write(p,o?.merge?{...(C.get(p)||{}),...d}:d),update:d=>write(p,{...(C.get(p)||{}),...d}),delete:()=>write(p,undefined),
+ onSnapshot:(cb,err)=>{const s={p,cb};subs.add(s);Promise.resolve().then(()=>{try{cb(docSnap(p))}catch(e){console.error(e)}});return()=>subs.delete(s)}}}
+function colRef(c,w){return{where:(f,op,v)=>colRef(c,[f,v]),doc:id=>docRef(c+'/'+id),get:async()=>colSnap(c,w),
+ onSnapshot:(cb,err)=>{const s={c,w,cb};subs.add(s);Promise.resolve().then(()=>{try{cb(colSnap(c,w))}catch(e){console.error(e)}});return()=>subs.delete(s)}}}
+const db={collection:c=>colRef(c),doc:p=>docRef(p)};
+async function start(){if(!URL_||!TOK||!ME)await loginUI();prevUid=ME.uid;
+ for(;;){try{await pull();break}catch(e){if(e.code==='AUTH'||e.message==='AUTH'){continue}await loginUI('เชื่อมต่อฐานข้อมูลไม่ได้ — ตรวจลิงก์แล้วเข้าสู่ระบบอีกครั้ง')}}
+ if(SSID&&!C.has('config/gsheet'))C.set('config/gsheet',{id:SSID});
+ polling=setInterval(()=>{if(!document.hidden&&!queue.length)pull().catch(()=>{})},12000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull().catch(()=>{})});
+ addLogout();return db}
+function addLogout(){const b=document.createElement('button');b.textContent='ออกจากระบบ ('+(ME?.name||'')+')';b.id='saOut';b.style.cssText='position:fixed;left:14px;bottom:12px;z-index:50;font:12px "IBM Plex Sans Thai",Tahoma,sans-serif;background:transparent;color:#9aa3b2;border:1px solid #3a4150;border-radius:8px;padding:6px 10px;cursor:pointer';
+ b.onclick=async()=>{try{await post({op:'logout'})}catch(e){}LS.set('pr_tok',null);LS.set('pr_me',null);location.reload()};document.body.appendChild(b)}
+const user={id:async()=>ME?.uid||null,isOwner:async()=>ME?.role==='admin',canEdit:async()=>!!ME&&ME.role!=='staff',
+ profiles:async ids=>{try{if(!user._p)user._p=call({op:'profiles'}).then(j=>j.profiles||{});const p=await user._p;const o={};for(const i of ids)o[i]=p[i]||{name:''};return o}catch(e){user._p=null;return{}}}};
+const downloads={save:async({filename,data})=>{const bl=data instanceof Blob?data:new Blob([data],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=filename||'download';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return{ok:true}}};
+const mcp={callTool:async(server,tool,input)=>({payload:await call({op:'tool',name:tool,input})})};
+window.claude={use:async n=>{if(n==='db')return ready||(ready=start());if(n==='user'){await ready;return user}if(n==='downloads')return downloads;if(n==='mcp'){await ready;return ME&&['admin','hr','acct'].includes(ME.role)?mcp:null}return null}};
+})();
+</script>
+<script>
 {
 const WD=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'],WDF=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
 const MON=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
@@ -672,12 +742,12 @@ const can={time:()=>role==='admin'||role==='hr',pay:()=>role==='admin'||role==='
 const roleOfUid=u=>(rolesCfg.map||{})[u]||((rolesCfg.viewers||[]).includes(u)?'owner':'admin');
 const I18N={
  th:{ot_n:'OT ปกติ {h} ชม. × {r}',ot_h:'OT วันหยุด {h} ชม. × {r}',ot_s:'OT พิเศษ {h} ชม. × {r}',short:'หักชั่วโมงขาด {h} ชม. × {r}',name:'ไทย',title:'สลิปเงินเดือนของฉัน',lang:'ภาษา',period:'งวด',code:'รหัสพนักงาน',base_d:'ค่าแรง {n} วัน × {r}',base_m:'เงินเดือน (ครึ่งเดือน)',ot:'OT / ส่วนต่างชั่วโมง {h} ชม. × {r} (ทำ {w} / ต้องทำ {q} ชม.)',bon:'เบี้ย / เงินพิเศษรายวัน',dded:'หักรายวัน',inc:'เงินได้อื่น',ded:'เงินหัก',net:'รวมรับสุทธิ',transfer:'โอนเข้าบัญชี',cash:'รับเงินสด',daily:'รับรายวันแล้ว',save:'บันทึกเป็นรูปภาพ',days:'วันทำงาน',hrs:'ชั่วโมง',OFF:'หยุด',CL:'ร้านปิด',PL:'ลากิจ',SL:'ป่วย',VL:'พักร้อน',AB:'ขาด',
-  link_t:'เชื่อมบัญชีกับรายชื่อพนักงาน',link_d:'ใส่รหัสพนักงานของคุณ แล้วกดส่งคำขอ ผู้ดูแลจะอนุมัติให้ดูสลิปของคุณเอง',send:'ส่งคำขอ',pending:'ส่งคำขอแล้ว รอผู้ดูแลอนุมัติ',rejected:'คำขอไม่ผ่าน ตรวจรหัสพนักงานแล้วส่งใหม่',cant:'ส่งคำขอไม่ได้ — ให้เจ้าของแชร์แอพให้คุณแบบ Contributor',noslip:'ยังไม่มีสลิป สลิปจะแสดงเมื่อปิดงวดแล้ว',signin:'กรุณาลงชื่อเข้าใช้ claude.ai เพื่อดูสลิป',saved:'บันทึกแล้ว',sig:'ผู้รับเงิน',mon:MON,wd:WD,be:true},
+  link_t:'เชื่อมบัญชีกับรายชื่อพนักงาน',link_d:'ใส่รหัสพนักงานของคุณ แล้วกดส่งคำขอ ผู้ดูแลจะอนุมัติให้ดูสลิปของคุณเอง',send:'ส่งคำขอ',pending:'ส่งคำขอแล้ว รอผู้ดูแลอนุมัติ',rejected:'คำขอไม่ผ่าน ตรวจรหัสพนักงานแล้วส่งใหม่',cant:'ส่งคำขอไม่ได้ — ให้เจ้าของแชร์แอพให้คุณแบบ Contributor',noslip:'ยังไม่มีสลิป สลิปจะแสดงเมื่อปิดงวดแล้ว',signin:'กรุณาเข้าสู่ระบบ เพื่อดูสลิป',saved:'บันทึกแล้ว',sig:'ผู้รับเงิน',mon:MON,wd:WD,be:true},
  my:{ot_n:'ပုံမှန် အချိန်ပို {h} နာရီ × {r}',ot_h:'ရုံးပိတ်ရက် အချိန်ပို {h} နာရီ × {r}',ot_s:'အထူး အချိန်ပို {h} နာရီ × {r}',short:'နာရီလို ဖြတ်တောက်ငွေ {h} နာရီ × {r}',name:'မြန်မာ',title:'ကျွန်ုပ်၏ လစာစလစ်',lang:'ဘာသာစကား',period:'ကာလ',code:'ဝန်ထမ်းနံပါတ်',base_d:'လုပ်ခ {n} ရက် × {r}',base_m:'လစာ (လဝက်)',ot:'အချိန်ပို / နာရီကွာခြားချက် {h} နာရီ × {r} (လုပ်ခဲ့ {w} / လုပ်ရမည် {q} နာရီ)',bon:'နေ့စဉ် ဆုကြေး / အပိုငွေ',dded:'နေ့စဉ် ဖြတ်တောက်ငွေ',inc:'အခြားဝင်ငွေ',ded:'ဖြတ်တောက်ငွေ',net:'စုစုပေါင်း လက်ခံရမည့်ငွေ',transfer:'ဘဏ်သို့ လွှဲပေးမည်',cash:'ငွေသား လက်ခံမည်',daily:'နေ့စဉ် ရရှိပြီး',save:'ပုံအဖြစ် သိမ်းမည်',days:'အလုပ်ဆင်းရက်',hrs:'နာရီ',OFF:'ပိတ်ရက်',CL:'ဆိုင်ပိတ်',PL:'ခွင့်',SL:'ဆေးခွင့်',VL:'အနားယူခွင့်',AB:'ပျက်ကွက်',
-  link_t:'ဝန်ထမ်းစာရင်းနှင့် အကောင့်ချိတ်ဆက်ရန်',link_d:'သင့်ဝန်ထမ်းနံပါတ်ကို ထည့်ပြီး တောင်းဆိုချက် ပို့ပါ။ စီမံသူ အတည်ပြုပြီးနောက် သင့်လစာစလစ်ကို ကြည့်နိုင်ပါမည်',send:'တောင်းဆိုချက် ပို့မည်',pending:'တောင်းဆိုချက် ပို့ပြီးပါပြီ။ စီမံသူ၏ အတည်ပြုချက်ကို စောင့်ပါ',rejected:'တောင်းဆိုချက် မအောင်မြင်ပါ။ ဝန်ထမ်းနံပါတ်ကို စစ်ပြီး ပြန်ပို့ပါ',cant:'ပို့၍ မရပါ — ပိုင်ရှင်ထံ Contributor အဖြစ် မျှဝေပေးရန် ပြောပါ',noslip:'လစာစလစ် မရှိသေးပါ။ ကာလပိတ်ပြီးမှ ပေါ်လာပါမည်',signin:'လစာစလစ် ကြည့်ရန် claude.ai သို့ ဝင်ပါ',saved:'သိမ်းပြီးပါပြီ',sig:'ငွေလက်ခံသူ',
+  link_t:'ဝန်ထမ်းစာရင်းနှင့် အကောင့်ချိတ်ဆက်ရန်',link_d:'သင့်ဝန်ထမ်းနံပါတ်ကို ထည့်ပြီး တောင်းဆိုချက် ပို့ပါ။ စီမံသူ အတည်ပြုပြီးနောက် သင့်လစာစလစ်ကို ကြည့်နိုင်ပါမည်',send:'တောင်းဆိုချက် ပို့မည်',pending:'တောင်းဆိုချက် ပို့ပြီးပါပြီ။ စီမံသူ၏ အတည်ပြုချက်ကို စောင့်ပါ',rejected:'တောင်းဆိုချက် မအောင်မြင်ပါ။ ဝန်ထမ်းနံပါတ်ကို စစ်ပြီး ပြန်ပို့ပါ',cant:'ပို့၍ မရပါ — ပိုင်ရှင်ထံ Contributor အဖြစ် မျှဝေပေးရန် ပြောပါ',noslip:'လစာစလစ် မရှိသေးပါ။ ကာလပိတ်ပြီးမှ ပေါ်လာပါမည်',signin:'လစာစလစ် ကြည့်ရန် အကောင့်ဝင်ပါ',saved:'သိမ်းပြီးပါပြီ',sig:'ငွေလက်ခံသူ',
   mon:['ဇန်နဝါရီ','ဖေဖော်ဝါရီ','မတ်','ဧပြီ','မေ','ဇွန်','ဇူလိုင်','ဩဂုတ်','စက်တင်ဘာ','အောက်တိုဘာ','နိုဝင်ဘာ','ဒီဇင်ဘာ'],wd:['နွေ','လာ','ဂါ','ဟူး','တေး','ကြာ','နေ'],be:false},
  lo:{ot_n:'ໂອທີປົກກະຕິ {h} ຊມ. × {r}',ot_h:'ໂອທີວັນພັກ {h} ຊມ. × {r}',ot_s:'ໂອທີພິເສດ {h} ຊມ. × {r}',short:'ຫັກຊົ່ວໂມງຂາດ {h} ຊມ. × {r}',name:'ລາວ',title:'ສະລິບເງິນເດືອນຂອງຂ້ອຍ',lang:'ພາສາ',period:'ງວດ',code:'ລະຫັດພະນັກງານ',base_d:'ຄ່າແຮງ {n} ມື້ × {r}',base_m:'ເງິນເດືອນ (ເຄິ່ງເດືອນ)',ot:'ໂອທີ / ສ່ວນຕ່າງຊົ່ວໂມງ {h} ຊມ. × {r} (ເຮັດ {w} / ຕ້ອງເຮັດ {q} ຊມ.)',bon:'ເບ້ຍ / ເງິນພິເສດລາຍວັນ',dded:'ຫັກລາຍວັນ',inc:'ລາຍຮັບອື່ນ',ded:'ເງິນຫັກ',net:'ລວມຮັບສຸດທິ',transfer:'ໂອນເຂົ້າບັນຊີ',cash:'ຮັບເງິນສົດ',daily:'ຮັບລາຍວັນແລ້ວ',save:'ບັນທຶກເປັນຮູບພາບ',days:'ມື້ເຮັດວຽກ',hrs:'ຊົ່ວໂມງ',OFF:'ພັກ',CL:'ຮ້ານປິດ',PL:'ລາ',SL:'ລາປ່ວຍ',VL:'ລາພັກ',AB:'ຂາດ',
-  link_t:'ເຊື່ອມບັນຊີກັບລາຍຊື່ພະນັກງານ',link_d:'ໃສ່ລະຫັດພະນັກງານຂອງທ່ານ ແລ້ວກົດສົ່ງຄຳຂໍ ຜູ້ດູແລຈະອະນຸມັດໃຫ້ທ່ານເບິ່ງສະລິບຂອງຕົນເອງ',send:'ສົ່ງຄຳຂໍ',pending:'ສົ່ງຄຳຂໍແລ້ວ ລໍຖ້າຜູ້ດູແລອະນຸມັດ',rejected:'ຄຳຂໍບໍ່ຜ່ານ ກວດລະຫັດພະນັກງານແລ້ວສົ່ງໃໝ່',cant:'ສົ່ງບໍ່ໄດ້ — ໃຫ້ເຈົ້າຂອງແບ່ງປັນແອັບໃຫ້ທ່ານແບບ Contributor',noslip:'ຍັງບໍ່ມີສະລິບ ສະລິບຈະສະແດງເມື່ອປິດງວດແລ້ວ',signin:'ກະລຸນາເຂົ້າສູ່ລະບົບ claude.ai ເພື່ອເບິ່ງສະລິບ',saved:'ບັນທຶກແລ້ວ',sig:'ຜູ້ຮັບເງິນ',
+  link_t:'ເຊື່ອມບັນຊີກັບລາຍຊື່ພະນັກງານ',link_d:'ໃສ່ລະຫັດພະນັກງານຂອງທ່ານ ແລ້ວກົດສົ່ງຄຳຂໍ ຜູ້ດູແລຈະອະນຸມັດໃຫ້ທ່ານເບິ່ງສະລິບຂອງຕົນເອງ',send:'ສົ່ງຄຳຂໍ',pending:'ສົ່ງຄຳຂໍແລ້ວ ລໍຖ້າຜູ້ດູແລອະນຸມັດ',rejected:'ຄຳຂໍບໍ່ຜ່ານ ກວດລະຫັດພະນັກງານແລ້ວສົ່ງໃໝ່',cant:'ສົ່ງບໍ່ໄດ້ — ໃຫ້ເຈົ້າຂອງແບ່ງປັນແອັບໃຫ້ທ່ານແບບ Contributor',noslip:'ຍັງບໍ່ມີສະລິບ ສະລິບຈະສະແດງເມື່ອປິດງວດແລ້ວ',signin:'ກະລຸນາເຂົ້າສູ່ລະບົບ ເພື່ອເບິ່ງສະລິບ',saved:'ບັນທຶກແລ້ວ',sig:'ຜູ້ຮັບເງິນ',
   mon:['ມັງກອນ','ກຸມພາ','ມີນາ','ເມສາ','ພຶດສະພາ','ມິຖຸນາ','ກໍລະກົດ','ສິງຫາ','ກັນຍາ','ຕຸລາ','ພະຈິກ','ທັນວາ'],wd:['ອາ','ຈ','ອ','ພ','ພຫ','ສກ','ສ'],be:false}};
 const T=(k,v)=>{let t=(I18N[lang]||I18N.th)[k]??I18N.th[k]??k;if(v)for(const x in v)t=t.split('{'+x+'}').join(v[x]);return t};
 function slipLabel(sl){const L=I18N[lang]||I18N.th,{y,m,h}=pobj(sl.pid),dm=new Date(y-543,m,0).getDate();return `${h==='A'?'1-15':'16-'+dm} ${L.mon[m-1]} ${L.be?y:y-543}`}
@@ -811,7 +881,7 @@ function sheetRows(){const p=pid(cur),pl=plabel(cur),r=range(cur),o={time:[],adj
   o.emp.push([cd(e.code||id),tx(e.name),tx(e.nick),tx(brs[e.branch]?.name||e.branch),tx(e.position),tx(e.payType==='monthly'?'รายเดือน':'รายวัน'),+e.rate||0,+e.std||0,+e.otRate||0,tx(e.shiftIn),tx(e.shiftOut),tx(e.dayOff===''||e.dayOff==null?'':WDF[e.dayOff]),tx(PM[e.payMethod]),tx(e.bank),tx(e.account),tx(STATUS[e.status]||(e.active===false?'พัก/ออก':'ทำงาน')),tx(e.shiftNote)]);
  return o}
 async function gsc(tool,input){const r=await mcp.callTool(GSN,tool,input,{cache:false});let p=r?.payload;if(typeof p==='string'){try{p=JSON.parse(p)}catch(e){}}return p&&typeof p==='object'&&p.content&&typeof p.content==='object'&&!Array.isArray(p.content)?p.content:p}
-function gsErr(e){const c=e?.code;return c==='server_not_connected'?'ยังไม่ได้เชื่อม Google Sheets — ไปที่ claude.ai ตั้งค่า → Connectors':c==='needs_reauth'?'การเชื่อม Google Sheets หมดอายุ — เชื่อมใหม่ใน claude.ai ตั้งค่า → Connectors':c==='approval_required'||c==='not_in_manifest'?'ยังไม่ได้อนุญาตให้แอพใช้ Google Sheets — กดส่งอีกครั้งแล้วกดอนุญาต':c==='selection_required'?'มี Google Sheets หลายบัญชี — เลือกบัญชีในหน้าต่างที่ขึ้นมา':c==='tool_error'?'Google Sheets แจ้งข้อผิดพลาด: '+String(e.message||'').slice(0,160):c==='held_export'&&e.message?e.message:'ส่งไม่สำเร็จ — กด “ส่งไป Google Sheet” อีกครั้ง'}
+function gsErr(e){const c=e?.code;return c==='server_not_connected'?'ยังไม่ได้เชื่อม Google Sheets — ไปที่ ตั้งค่า → Connectors':c==='needs_reauth'?'การเชื่อม Google Sheets หมดอายุ — เชื่อมใหม่ใน ตั้งค่า → Connectors':c==='approval_required'||c==='not_in_manifest'?'ยังไม่ได้อนุญาตให้แอพใช้ Google Sheets — กดส่งอีกครั้งแล้วกดอนุญาต':c==='selection_required'?'มี Google Sheets หลายบัญชี — เลือกบัญชีในหน้าต่างที่ขึ้นมา':c==='tool_error'?'Google Sheets แจ้งข้อผิดพลาด: '+String(e.message||'').slice(0,160):c==='held_export'&&e.message?e.message:'ส่งไม่สำเร็จ — กด “ส่งไป Google Sheet” อีกครั้ง'}
 async function syncSheet(){const m=$('gsMsg');if(syncing)return;if(!mcp){m.textContent='ส่งไป Google Sheet ไม่ได้ในมุมมองนี้';return}if(!gcfg.id){m.textContent='ยังไม่ได้ตั้งค่า Google Sheet (แท็บพนักงาน)';return}
  const sid=gcfg.id,p=pid(cur),label=plabel(cur);syncing=true;$('bSync').disabled=true;
  try{m.textContent='กำลังส่งไป Google Sheet… (1/4)';const o=sheetRows();
@@ -1266,27 +1336,27 @@ function subPeriod(){if(!db)return;unsubE&&unsubE();unsubM&&unsubM();unsubL&&uns
  unsubM=db.doc('periods/'+p).onSnapshot(s=>{meta=s.exists?{...s.data()}:{};if(!syncing)$('gsMsg').textContent='';render()},()=>{})}
 
 route();
-(async()=>{const tm=setTimeout(()=>{if(!db)$('tbl').innerHTML='<tr><td class="empty">เชื่อมต่อฐานข้อมูลไม่ได้ — ลองเปิดหน้านี้ใหม่ขณะลงชื่อเข้าใช้</td></tr>'},10000);
+(async()=>{const tm=setTimeout(()=>{if(!db&&!window.__SA)$('tbl').innerHTML='<tr><td class="empty">เชื่อมต่อฐานข้อมูลไม่ได้ — ลองเปิดหน้านี้ใหม่ขณะลงชื่อเข้าใช้</td></tr>'},10000);
  try{db=await window.claude?.use?.('db')}catch(e){db=null}
  try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}
  window.claude?.use?.('sample').then(async s=>{const lim=s&&await s.limits().catch(()=>null);sample=lim?.images?s:null;renderThumbs();if(!sample)$('cMsg').textContent='อ่านรูปไม่ได้ในมุมมองนี้ — ใช้ช่องวางจาก Excel แทนได้'}).catch(()=>{});
- if(!db){clearTimeout(tm);$('tbl').innerHTML='<tr><td class="empty">ต้องลงชื่อเข้าใช้ claude.ai เพื่อใช้งานแอพนี้</td></tr>';return}
+ if(!db){clearTimeout(tm);$('tbl').innerHTML='<tr><td class="empty">เชื่อมต่อฐานข้อมูลไม่ได้ — ลองเปิดหน้านี้ใหม่</td></tr>';return}
  clearTimeout(tm);
  try{user=await window.claude?.use?.('user')}catch(e){user=null}
  isFileOwner=!!(user&&await user.isOwner());const ed=isFileOwner||!!(user&&await user.canEdit());
  if(!ed){role='staff';staffInit();return}
  uid=user?await user.id():null;
  try{const rs=await db.doc('config/roles').get();rolesCfg=rs.exists?{viewers:[],map:{},...rs.data()}:{viewers:[],map:{}}}catch(e){}
- roleReal=role=isFileOwner||!uid?'admin':roleOfUid(uid);route();
+ roleReal=role=window.__SA?.role||(isFileOwner||!uid?'admin':roleOfUid(uid));route();
  if(uid)db.doc('members/'+uid).set({at:Date.now(),fileOwner:isFileOwner}).catch(()=>{});
- db.doc('config/roles').onSnapshot(s=>{rolesCfg=s.exists?{viewers:[],map:{},...s.data()}:{viewers:[],map:{}};if(!isFileOwner&&uid){const nr=roleOfUid(uid);if(nr!==roleReal){roleReal=role=nr;route()}}renderMembers()},()=>{});
+ db.doc('config/roles').onSnapshot(s=>{rolesCfg=s.exists?{viewers:[],map:{},...s.data()}:{viewers:[],map:{}};if(!isFileOwner&&uid){const nr=window.__SA?.role||roleOfUid(uid);if(nr!==roleReal){roleReal=role=nr;route()}}renderMembers()},()=>{});
  db.collection('members').onSnapshot(async s=>{members={};s.docs.forEach(d=>members[d.id]={...d.data()});await nameMembers();renderMembers()},()=>{});resolveNames().then(renderAudit);
  db.collection('shifts').onSnapshot(s=>{shifts={};s.docs.forEach(d=>shifts[d.id]={...d.data()});if(['roster','sheet','clock'].includes(view))render()},()=>{});
  db.doc('config/calc').onSnapshot(s=>{if(s.exists){const x=s.data();cfg={...cfg,...x,ot:{...cfg.ot,...(x.ot||{})},holidays:{...(x.holidays||{})},items:[...(x.items||[])]}}if(view!=='sheet'||!document.activeElement?.matches?.('#tbl input'))render()},()=>{});
  db.collection('imports').onSnapshot(s=>{imports=s.docs.map(d=>({...d.data()})).sort((a,b)=>b.at-a.at);if(view==='clock')renderFileImp()},()=>{});
  db.collection('claims').onSnapshot(s=>{claims={};s.docs.forEach(d=>claims[d.id]={...d.data()});renderClaims();nameClaims()},()=>{});
  db.doc('config/gsheet').onSnapshot(s=>{gcfg=s.exists?{...s.data()}:{};renderGs()},()=>{});
- window.claude?.use?.('mcp').then(x=>{mcp=x;if(!x){$('bSync').disabled=true;$('bSync').title='ใช้ได้เมื่อเปิดแอพใน claude.ai'}}).catch(()=>{});
+ window.claude?.use?.('mcp').then(x=>{mcp=x;if(!x){$('bSync').disabled=true;$('bSync').title='สิทธิ์ของคุณส่งข้อมูลไป Sheet ไม่ได้'}}).catch(()=>{});
  db.collection('branches').onSnapshot(s=>{brs={};s.docs.forEach(d=>brs[d.id]=d.data());render()});
  db.collection('entries').onSnapshot(s=>{allE={};for(const d of s.docs){const x=d.data();(allE[x.period]||(allE[x.period]={}))[x.emp]=x}if(view==='dash')renderDash();if(view==='leave')renderLeave()},()=>{});
  db.collection('periods').onSnapshot(s=>{allP={};s.docs.forEach(d=>allP[d.id]=d.data());if(view==='dash')renderDash()},()=>{});
