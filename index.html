@@ -265,6 +265,7 @@ textarea{width:100%;font:14px/1.4 inherit;background:var(--pan);color:var(--ink)
 .slipc .sb{padding:16px 18px}.slipc h2{margin:0;font-size:24px}.slipc .who{color:var(--mut);font-size:14px;margin:2px 0 12px}
 .sday{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:0 0 14px}
 .sday div{border:1px solid var(--ln);border-radius:6px;text-align:center;padding:4px 0;font-size:12px;color:var(--mut);line-height:1.3}.sday b{display:block;color:var(--ink);font-size:14px}
+.sday i{display:block;font-style:normal;font-size:10.5px;color:var(--mut);line-height:1.3;margin-top:2px;font-variant-numeric:tabular-nums}
 .sday .o b{color:var(--mut);font-size:11px}.sday .l b{color:var(--warn);font-size:11px}.sday .h b{color:var(--acc)}.sday .a b{color:var(--bad);font-size:11px}
 .sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;font-variant-numeric:tabular-nums}.sl span{border-bottom:1px solid var(--ln);padding-bottom:7px}.sl b{border-bottom:1px solid var(--ln);padding-bottom:7px;text-align:right;font-weight:500}.sl b.n{color:var(--bad)}
 .snet{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding:14px 16px;background:var(--accs);border-left:5px solid var(--acc);border-radius:8px}.snet b{font-size:28px}
@@ -754,7 +755,7 @@ function slipLabel(sl){const L=I18N[lang]||I18N.th,{y,m,h}=pobj(sl.pid),dm=new D
 const mask=a=>{a=String(a||'');const d=a.replace(/\D/g,'');return d.length>4?'••••'+d.slice(-4):a};
 function buildSlip(id){const e=emps[id];if(!e)return null;const en=ents[id]||{},c=calc(e,en),p=pid(cur);
  return{pid:p,at:Date.now(),branch:brs[e.branch]?.name||'',code:e.code||id,name:e.name,nick:e.nick||'',position:e.position||'',payType:e.payType,rate:+e.rate||0,otRate:+e.otRate||0,payMethod:e.payMethod,bank:e.bank||'',acct:mask(e.account),
-  days:range(cur).map(d=>[d,wday(cur,d),en.days?.[d]||'']),std:+c.E.std||0,n:c.days,hrs:r2s(c.hrs),req:r2s(c.req),otH:r2s(c.otH),ot:r2s(c.ot),base:r2s(c.base),dInc:r2s(c.dInc),dDed:r2s(c.dDed),
+  days:range(cur).map(d=>[d,wday(cur,d),en.days?.[d]||'',en.detail?.[d]?.in||'',en.detail?.[d]?.out||'']),std:+c.E.std||0,n:c.days,hrs:r2s(c.hrs),req:r2s(c.req),otH:r2s(c.otH),ot:r2s(c.ot),base:r2s(c.base),dInc:r2s(c.dInc),dDed:r2s(c.dDed),
   otN:r2s(c.otN),otHol:r2s(c.otHol),otSp:r2s(c.otSp),short:r2s(c.short),rN:c.rN,rH:c.rH,rS:c.rS,payType:c.E.payType,rate:+c.E.rate||0,
   adj:[...(c.E.recur||[]).map(x=>[x.t,Math.abs(+x.amt||0),x.name]),...(en.adj||[]).filter(a=>adjA(a)).map(a=>[adjT(a),adjA(a),a.note||''])],net:c.net}}
 const r2s=n=>Math.round(n*100)/100;
@@ -765,22 +766,23 @@ function slipLines(sl){const L=[[sl.payType==='monthly'?T('base_m'):T('base_d',{
 function slipHTMLcard(sl){const L=I18N[lang]||I18N.th;
  return`<div class="slipc"><div class="sh"><b>${esc(sl.branch)}</b><small>${esc(T('title'))} · ${esc(slipLabel(sl))}</small></div><div class="sb"><h2>${esc(sl.nick)} <span style="font-weight:400;font-size:18px">${esc(sl.name)}</span></h2>
  <div class="who">${esc(T('code'))} ${esc(sl.code)} · ${esc(sl.position)} · ${esc(T(sl.payMethod)||'')}${sl.payMethod==='transfer'?` ${esc(sl.bank)} ${esc(sl.acct)}`:''}</div>
- <div class="sday">${sl.days.map(([d,w,v])=>{const n=parseFloat(v),k=v==='OFF'||v==='CL'?'o':LVK.includes(v)?'l':v==='AB'?'a':(!isNaN(n)&&n>sl.std?'h':'');return`<div class="${k}">${d} ${esc(L.wd[w])}<b>${esc(isNaN(n)?(v?T(v):'–'):fh(n))}</b></div>`}).join('')}</div>
+ <div class="sday">${sl.days.map(([d,w,v,ti,to])=>{const n=parseFloat(v),k=v==='OFF'||v==='CL'?'o':LVK.includes(v)?'l':v==='AB'?'a':(!isNaN(n)&&n>sl.std?'h':'');return`<div class="${k}">${d} ${esc(L.wd[w])}<b>${esc(isNaN(n)?(v?T(v):'–'):fh(n))}</b>${ti||to?`<i>${esc(ti||'–')}<br>${esc(to||'–')}</i>`:''}</div>`}).join('')}</div>
  <div class="sl">${slipLines(sl).map(([l,a])=>`<span>${esc(l)}</span><b class="${a<0?'n':''}">${fm(a)}</b>`).join('')}</div>
  <div class="snet"><span>${esc(T('net'))}${sl.payMethod==='daily'?` (${esc(T('daily'))})`:''}</span><b>฿ ${fm(sl.net)}</b></div>
  <div class="acts"><span class="hint" id="meMsg" style="margin-right:auto"></span><button class="pri" id="meSave">${esc(T('save'))}</button></div></div></div>`}
 async function slipCanvasL(sl){const S=2,W=1000,P=40,L=I18N[lang]||I18N.th;const FF='"IBM Plex Sans Thai","Noto Sans Myanmar","Noto Sans Lao",Tahoma,sans-serif';
  try{await Promise.all(['400 16px "Noto Sans Myanmar"','600 16px "Noto Sans Myanmar"','400 16px "Noto Sans Lao"','600 16px "Noto Sans Lao"','400 16px "IBM Plex Sans Thai"','600 16px "IBM Plex Sans Thai"'].map(f=>document.fonts.load(f,'ກကก')))}catch(x){}
- const F=(w,z)=>`${w} ${z}px ${FF}`,lines=slipLines(sl),H=170+120+120+lines.length*48+120+90;
+ const F=(w,z)=>`${w} ${z}px ${FF}`,lines=slipLines(sl),hasT=sl.days.some(x=>x[3]||x[4]),H=170+120+120+lines.length*48+120+90+(hasT?34:0);
  const cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;const g=cv.getContext('2d');g.scale(S,S);
  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#141517';g.fillRect(0,0,W,130);g.fillStyle='#ff4f00';g.fillRect(0,130,W,6);
  g.fillStyle='#fff';g.font=F(600,30);g.fillText(sl.branch,P,60);g.font=F(400,20);g.fillStyle='#c9ccd1';g.fillText(`${T('title')} · ${slipLabel(sl)}`,P,100);
  let y=190;g.fillStyle='#111';g.font=F(600,30);g.fillText(`${sl.nick}  ${sl.name}`,P,y);g.font=F(400,17);g.fillStyle='#555';y+=34;
  g.fillText(`${T('code')} ${sl.code} · ${sl.position} · ${T(sl.payMethod)}${sl.payMethod==='transfer'?' '+sl.bank+' '+sl.acct:''}`,P,y);
  y+=28;const cw=(W-2*P)/sl.days.length;g.strokeStyle='#d5d7db';
- sl.days.forEach(([d,w,v],k)=>{const x=P+k*cw,n=parseFloat(v);g.fillStyle='#f3f4f5';g.fillRect(x,y,cw,42);g.strokeRect(x,y,cw,92);g.textAlign='center';g.fillStyle='#62656b';g.font=F(400,13);g.fillText(String(d),x+cw/2,y+17);g.fillText(L.wd[w],x+cw/2,y+35);
-  g.fillStyle=v==='OFF'||v==='CL'?'#9a9ea5':(LVK.includes(v))?'#9a6200':v==='AB'?'#c21d1d':(!isNaN(n)&&n>sl.std)?'#ff4f00':'#111';g.font=F(600,isNaN(n)?12:17);g.fillText(isNaN(n)?(v?T(v):'–'):fh(n),x+cw/2,y+74)});
- g.textAlign='left';y+=134;
+ sl.days.forEach(([d,w,v],k)=>{const x=P+k*cw,n=parseFloat(v);g.fillStyle='#f3f4f5';g.fillRect(x,y,cw,42);g.strokeRect(x,y,cw,hasT?126:92);g.textAlign='center';g.fillStyle='#62656b';g.font=F(400,13);g.fillText(String(d),x+cw/2,y+17);g.fillText(L.wd[w],x+cw/2,y+35);
+  g.fillStyle=v==='OFF'||v==='CL'?'#9a9ea5':(LVK.includes(v))?'#9a6200':v==='AB'?'#c21d1d':(!isNaN(n)&&n>sl.std)?'#ff4f00':'#111';g.font=F(600,isNaN(n)?12:17);g.fillText(isNaN(n)?(v?T(v):'–'):fh(n),x+cw/2,y+74);
+  const [,,,ti,to]=sl.days[k];if(ti||to){g.fillStyle='#62656b';g.font=F(400,cw<64?11:12);g.fillText(ti||'–',x+cw/2,y+98);g.fillText(to||'–',x+cw/2,y+115)}});
+ g.textAlign='left';y+=hasT?168:134;
  for(const [l,a] of lines){g.font=F(400,18);g.fillStyle='#111';let t=l;while(g.measureText(t).width>W-2*P-170&&t.length>4)t=t.slice(0,-2);if(t!==l)t+='…';g.fillText(t,P,y);g.textAlign='right';g.fillStyle=a<0?'#c21d1d':'#111';g.fillText(fm(a),W-P,y);g.textAlign='left';g.fillStyle='#e3e5e8';g.fillRect(P,y+16,W-2*P,1);y+=48}
  y+=8;g.fillStyle='#fff0e8';g.fillRect(P,y,W-2*P,76);g.fillStyle='#ff4f00';g.fillRect(P,y,6,76);g.fillStyle='#111';g.font=F(600,22);g.fillText(T('net'),P+24,y+48);g.textAlign='right';g.font=F(600,34);g.fillText('฿ '+fm(sl.net),W-P-20,y+52);g.textAlign='left';
  g.font=F(400,16);g.fillStyle='#555';g.fillText(`${T('sig')} ...................................................`,P,H-36);return cv}
