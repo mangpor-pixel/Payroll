@@ -667,7 +667,7 @@ function renderClock(){renderFileImp();const r=range(cur);$('cPer').textContent=
  if(!r.includes(+cDayV)){const t=today.getDate()-1,mm=today.getMonth()+1,yy=today.getFullYear()+543;cDayV=(yy===cur.y&&mm===cur.m&&r.includes(t))?t:(yy===cur.y&&mm===cur.m&&r.includes(t+1))?t+1:r[0]}
  $('cDay').innerHTML=r.map(d=>`<option value="${d}"${d===+cDayV?' selected':''}>${WDF[wday(cur,d)]} ${d} ${MON[cur.m-1]} ${cur.y}</option>`).join('');
  if(!$("cTbl").contains(document.activeElement))renderPrev()}
-function renderThumbs(){$('cThumbs').innerHTML=imgs.map((f,k)=>`<div><img src="${URL.createObjectURL(f)}" alt="รูปที่ ${k+1}"><button data-rm="${k}" aria-label="เอารูปออก">✕</button></div>`).join('');$('cRead').disabled=!imgs.length||!sample}
+function renderThumbs(){$('cThumbs').innerHTML=imgs.map((f,k)=>`<div><img src="${URL.createObjectURL(f)}" alt="รูปที่ ${k+1}"><button data-rm="${k}" aria-label="เอารูปออก">✕</button></div>`).join('');$('cRead').disabled=!imgs.length}
 function addImgs(list){for(const f of list)if(f&&/^image\//.test(f.type))imgs.push(f);imgs=imgs.slice(0,5);renderThumbs()}
 $('cFile').onchange=ev=>{addImgs(ev.target.files);ev.target.value=''};
 $('cThumbs').onclick=ev=>{const b=ev.target.closest('[data-rm]');if(b){imgs.splice(+b.dataset.rm,1);renderThumbs()}};
@@ -679,6 +679,7 @@ $('cDay').onchange=ev=>{cDayV=+ev.target.value;prev.forEach(p=>{p.cur=undefined}
 const hm=s=>{const m=String(s||'').trim().match(/^(\d{1,2})[.:](\d{2})/);return m?String(+m[1]).padStart(2,'0')+':'+m[2]:''};
 function matchEmp(code,name){code=String(code||'').replace(/\D/g,'');const nick=String(name||'').split(/[-–]/)[0].trim(),full=String(name||'').split(/[-–]/).slice(1).join('-').trim();
  if(emps[code])return{id:code,flag:''};
+ {const hc=Object.entries(emps).find(([id,e])=>String(e.code||'').replace(/\D/g,'')===code&&code);if(hc)return{id:hc[0],flag:''}}
  const byNick=Object.entries(emps).filter(([,e])=>e.nick&&e.nick===nick);const byName=Object.entries(emps).filter(([,e])=>full&&e.name.replace(/\s/g,'')===full.replace(/\s/g,''));
  const hit=byName[0]||(byNick.length===1?byNick[0]:null);
  if(hit)return{id:hit[0],flag:`รหัสในรูป ${code||'–'} ไม่ตรง จับคู่จากชื่อ (ในระบบ ${hit[0]})`};
@@ -697,11 +698,43 @@ function renderPrev(){const d=+cDayV;if(!prev.length){$('cMiss').innerHTML='';$(
 $('cTbl').addEventListener('change',ev=>{const i=ev.target,tr=i.closest('tr[data-k]');if(!tr)return;const p=prev[+tr.dataset.k],f=i.dataset.f;
  if(f==='inc')p.inc=i.checked;else if(f==='emp'){p.emp=i.value;p.inc=!!i.value;p.flag='';p.hm=false;recalc(p)}else if(f==='in'||f==='out'){p[f]=hm(i.value);p.hm=false;recalc(p)}else if(f==='h'){p.h=norm(i.value);p.hm=true}
  renderPrev()});
-$('cRead').onclick=async()=>{if(!sample||!imgs.length)return;const b=$('cRead');b.disabled=true;$('cMsg').textContent='กำลังอ่านรูป… อาจใช้เวลาสักครู่';
+$('cRead').onclick=async()=>{if(!imgs.length)return;const b=$('cRead');b.disabled=true;$('cMsg').textContent='กำลังอ่านรูป… อาจใช้เวลาสักครู่';
+ if(!sample){try{$('cMsg').textContent='กำลังเตรียมตัวอ่านรูป… (ครั้งแรกใช้เวลาโหลดสักครู่)';const out=await ocrRead(imgs,p=>{$('cMsg').textContent=`กำลังอ่านรูป… ${p}%`});
+   if(!out.length){$('cMsg').textContent='ไม่พบแถวที่มีรหัสพนักงาน 6 หลัก — ลองรูปที่ชัดขึ้น หรือครอปเฉพาะตาราง';return}buildPrev(out);$('cMsg').textContent=`อ่านได้ ${out.length} แถว — ตรวจเวลาเทียบกับรูปก่อนบันทึก`}
+  catch(e){$('cMsg').textContent=e?.code==='ocr_load'?'โหลดตัวอ่านรูปไม่ได้ — ตรวจอินเทอร์เน็ตแล้วลองใหม่':'อ่านรูปไม่สำเร็จ ลองอีกครั้ง'}
+  finally{b.disabled=!imgs.length}return}
  try{const out=await sample.json(`The images are screenshots of an employee fingerprint time-clock report (Thai). Each row has an employee code (6 digits), a name written as "nickname-full name", a check-in time and a check-out time. Read EVERY row in every image, in order, exactly as written. Reply with only a JSON array like [{"code":"990001","name":"สมใจ ใจดี","in":"07:46","out":"17:03"}]. Use 24-hour "HH:MM". If a time is blank, unreadable or says ไม่สแกน, use "". Do not invent rows.`,{images:imgs,cache:false});
   if(!Array.isArray(out)||!out.length)throw{code:'empty'};buildPrev(out);$('cMsg').textContent=`อ่านได้ ${out.length} แถว — ตรวจสอบทางขวาก่อนบันทึก`}
  catch(e){$('cMsg').textContent=e?.code==='not_granted'||e?.code==='sampling_disabled'?'ไม่ได้รับอนุญาตให้ Claude อ่านรูป — ใช้ช่องวางจาก Excel แทนได้':e?.code==='rate_limited'?'ใช้งานถี่เกินไป ลองใหม่ภายหลัง':e?.code==='image_rejected'?'ไฟล์รูปใช้ไม่ได้ ลองรูปอื่น':'อ่านรูปไม่สำเร็จ ลองอีกครั้ง'}
  finally{b.disabled=!imgs.length}};
+/* OCR fallback (no Claude AI): Tesseract.js in the browser */
+function ocrPrep(img){let W=img.naturalWidth||img.width,H=img.naturalHeight||img.height;const sc=W<1100?Math.min(3,1200/W):1;W=Math.round(W*sc);H=Math.round(H*sc);
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,W,H);g.drawImage(img,0,0,W,H);
+ const id=g.getImageData(0,0,W,H),d=id.data,n=W*H,L=new Uint8Array(n),hist=new Array(256).fill(0);let sum=0;
+ for(let i=0;i<n;i++){const y=(d[i*4]*299+d[i*4+1]*587+d[i*4+2]*114)/1000|0;L[i]=y;hist[y]++;sum+=y}
+ const inv=sum/n<110;if(inv)for(let i=0;i<n;i++)L[i]=255-L[i];if(inv){hist.fill(0);for(let i=0;i<n;i++)hist[L[i]]++}
+ let tot=0,sB=0,wB=0,best=0,thr=128;for(let t=0;t<256;t++)tot+=t*hist[t];for(let t=0;t<256;t++){wB+=hist[t];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=t*hist[t];const mB=sB/wB,mF=(tot-sB)/wF,v=wB*wF*(mB-mF)**2;if(v>best){best=v;thr=t}}
+ const B=new Uint8Array(n);for(let i=0;i<n;i++)B[i]=L[i]<=thr?1:0;
+ const R=Math.max(40,Math.round(W*0.05)),K=new Uint8Array(n);
+ for(let y=0;y<H;y++){let s=-1;for(let x=0;x<=W;x++){const on=x<W&&B[y*W+x];if(on&&s<0)s=x;else if(!on&&s>=0){if(x-s>=R)for(let k=s;k<x;k++)K[y*W+k]=1;s=-1}}}
+ for(let x=0;x<W;x++){let s=-1;for(let y=0;y<=H;y++){const on=y<H&&B[y*W+x];if(on&&s<0)s=y;else if(!on&&s>=0){if(y-s>=R)for(let k=s;k<y;k++)K[k*W+x]=1;s=-1}}}
+ for(let i=0;i<n;i++){const v=B[i]&&!K[i]?0:255;d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255}g.putImageData(id,0,0);return cv}
+function ocrParse(text){const out=[],seen={};
+ for(let ln of text.split(/\r?\n/)){ln=ln.replace(/(\d)[Oo](?=\d)|[Oo](?=\d[:.;])/g,(m,a)=>(a||'')+'0').replace(/(\d)[lI|](?=\d)|[lI|](?=\d[:.;])/g,(m,a)=>(a||'')+'1');
+  const code=ln.match(/(?:^|\D)(\d{6})(?!\d)/);if(!code)continue;const rest=ln.slice(ln.indexOf(code[1])+6);
+  const t=[...rest.matchAll(/(\d{1,2})\s?[:.;]\s?(\d{2})/g)].map(m=>m[1].padStart(2,'0')+':'+m[2]).filter(x=>+x.slice(0,2)<24&&+x.slice(3)<60);
+  const name=rest.replace(/(\d{1,2})\s?[:.;]\s?(\d{2})/g,'').replace(/[|\[\]{}()]/g,' ').replace(/\s+/g,' ').trim();
+  const o={code:code[1],name,in:t[0]||'',out:t.length>1?t[t.length-1]:''};
+  if(seen[o.code]!=null){const p=out[seen[o.code]];if(!p.in)p.in=o.in;if(!p.out)p.out=o.out;continue}seen[o.code]=out.length;out.push(o)}
+ return out}
+async function ocrRead(files,msg){
+ if(!window.Tesseract){await new Promise(ok=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';sc.onload=ok;sc.onerror=ok;document.head.appendChild(sc)});if(!window.Tesseract)throw{code:'ocr_load'}}
+ const w=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text'&&msg)msg(Math.round(m.progress*100))}});
+ try{await w.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});let all=[];
+  for(const f of files){const url=URL.createObjectURL(f);try{const img=await new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=url});
+   const {data}=await w.recognize(ocrPrep(img));all=all.concat(ocrParse(data.text))}finally{URL.revokeObjectURL(url)}}
+  const seen={},res=[];for(const o of all){if(seen[o.code]!=null){const p=res[seen[o.code]];if(!p.in)p.in=o.in;if(!p.out)p.out=o.out;continue}seen[o.code]=res.length;res.push(o)}return res}
+ finally{await w.terminate()}}
 $('cParse').onclick=()=>{const list=[];for(const ln of $('cText').value.split(/\r?\n/)){const code=ln.match(/\b\d{6}\b/);if(!code)continue;const t=ln.match(/\b\d{1,2}[:.]\d{2}\b/g)||[];
   const name=ln.replace(code[0],'').replace(/\b\d{1,2}[:.]\d{2}\b/g,'').replace(/\t+/g,' ').trim();list.push({code:code[0],name,in:t[0]||'',out:t[1]||''})}
  if(!list.length){$('cMsg').textContent='ไม่พบแถวที่มีรหัส 6 หลัก';return}buildPrev(list);$('cMsg').textContent=`แยกได้ ${list.length} แถว`};
@@ -1363,7 +1396,7 @@ route();
 (async()=>{const tm=setTimeout(()=>{if(!db&&!window.__SA)$('tbl').innerHTML='<tr><td class="empty">เชื่อมต่อฐานข้อมูลไม่ได้ — ลองเปิดหน้านี้ใหม่ขณะลงชื่อเข้าใช้</td></tr>'},10000);
  try{db=await window.claude?.use?.('db')}catch(e){db=null}
  try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}
- window.claude?.use?.('sample').then(async s=>{const lim=s&&await s.limits().catch(()=>null);sample=lim?.images?s:null;renderThumbs();if(!sample)$('cMsg').textContent='อ่านรูปไม่ได้ในมุมมองนี้ — ใช้ช่องวางจาก Excel แทนได้'}).catch(()=>{});
+ window.claude?.use?.('sample').then(async s=>{const lim=s&&await s.limits().catch(()=>null);sample=lim?.images?s:null;renderThumbs();if(!sample)$('cMsg').textContent='อ่านรูปด้วยตัวอ่านในเครื่อง — ใช้รูปที่ชัด ไม่เอียง ตรวจผลก่อนบันทึก'}).catch(()=>{});
  if(!db){clearTimeout(tm);$('tbl').innerHTML='<tr><td class="empty">เชื่อมต่อฐานข้อมูลไม่ได้ — ลองเปิดหน้านี้ใหม่</td></tr>';return}
  clearTimeout(tm);
  try{user=await window.claude?.use?.('user')}catch(e){user=null}
