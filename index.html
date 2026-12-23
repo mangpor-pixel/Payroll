@@ -961,8 +961,9 @@ function renderGs(){const a=$('gsLink');if(gcfg.id&&/^[\w-]+$/.test(gcfg.id)){a.
 
 /* ---------- drawer ---------- */
 const tmin=s=>{const m=String(s||'').trim().match(/^(\d{1,2})[.:](\d{2})$/);return m?+m[1]*60+ +m[2]:null};
-function autoHours(e,i,o){let a=tmin(i),b=tmin(o);if(a==null||b==null)return null;if(b<=a)b+=1440;const si=tmin(e.shiftIn),so=tmin(e.shiftOut);
- if(si!=null&&a<si&&si-a<180)a=si;let span=si!=null&&so!=null?((so<=si?so+1440:so)-si)/60:e.std;const brk=Math.max(0,span-e.std);
+function autoHours(e,i,o){let a=tmin(i),b=tmin(o);if(a==null||b==null)return null;if(b<=a)b+=1440;const sh=shiftOf(e,null),fx=!!(sh?.flex||e.shiftType==='flex');let si,brk;
+ if(sh){si=tmin(sh.start);brk=sh.paidBrk?0:(+sh.brk||0)}else{si=tmin(e.shiftIn);const so=tmin(e.shiftOut);const span=si!=null&&so!=null?((so<=si?so+1440:so)-si)/60:e.std;brk=Math.max(0,span-e.std)}
+ if(!fx&&si!=null&&a<si&&si-a<180)a=si;
  return Math.max(0,Math.floor(((b-a)/60-brk)*2)/2)}
 
 function renderDrawer(){const id=openEmp,e=emps[id];if(!e){closeDrawer();return}
@@ -1107,7 +1108,7 @@ const OTL={normal:'OT ปกติ',holiday:'OT วันหยุด',special:'
 function otLinesTH(c){const L=[];if(c.otN)L.push([`OT ปกติ ${fh(c.otN)} ชม. × ${fm(c.rN)}`,c.otN*c.rN]);if(c.otHol)L.push([`OT วันหยุด ${fh(c.otHol)} ชม. × ${fm(c.rH)}`,c.otHol*c.rH]);if(c.otSp)L.push([`OT พิเศษ ${fh(c.otSp)} ชม. × ${fm(c.rS)}`,c.otSp*c.rS]);if(c.short)L.push([`หักชั่วโมงขาด ${fh(c.short)} ชม. × ${fm(c.rN)}`,-c.short*c.rN]);if(!L.length)L.push([`OT 0 ชม. (ทำ ${fh(c.hrs)} / ต้องทำ ${fh(c.req)})`,0]);return L}
 const deptName=b=>brs[b]?.name||b||'';const deptCode=b=>brs[b]?.code||'';
 function saveCfg(patch,msg){const n={...cfg,...patch};cfg=n;db.doc('config/calc').set({ot:n.ot,round:n.round,holidays:n.holidays||{},items:n.items||[],leave:n.leave||{}}).catch(()=>{});if(msg)addLog('shift',msg);render()}
-const shiftLabel=s=>{if(!s)return'';if(s.code)return s.code;const a=String(s.start||''),b=String(s.end||'');return /:00$/.test(a)&&/:00$/.test(b)?`${a.slice(0,2)}–${b.slice(0,2)}`:`${a}–${b}`};
+const shiftLabel=s=>{if(!s)return'';if(s.code)return s.code;if(s.flex)return `ยืดหยุ่น ${fh(shiftHrs(s)??0)} ชม.`;const a=String(s.start||''),b=String(s.end||'');return /:00$/.test(a)&&/:00$/.test(b)?`${a.slice(0,2)}–${b.slice(0,2)}`:`${a}–${b}`};
 function shiftOpts(sel,withDefault){return (withDefault?`<option value="">${withDefault}</option>`:'')+Object.entries(shifts).sort((a,b)=>(a[1].start||'').localeCompare(b[1].start||'')).map(([id,x])=>`<option value="${esc(id)}"${id===sel?' selected':''}>${esc(x.name)}${String(x.name).includes(shiftLabel(x))?'':' '+esc(shiftLabel(x))}</option>`).join('')}
 
 /* ---------- roster (ตารางกะ) ---------- */
@@ -1117,9 +1118,9 @@ function renderRoster(){const host=$('roster');if(!db){host.innerHTML='<div clas
  const holK=Object.entries(cfg.holidays||{}).sort();
  host.innerHTML=`<div class="dg2">
  <div class="card"><h3>รูปแบบกะ <span class="hint" style="font-weight:400">สร้างได้ไม่จำกัด · รองรับข้ามวัน เช่น 18:00–03:00</span></h3>
-  <div class="scroll"><table class="mini"><thead><tr><th>ชื่อกะ</th><th>เข้า</th><th>ออก</th><th>พัก (ชม.)</th><th>พักจ่ายเงิน</th><th>ชม.ทำงาน</th><th></th></tr></thead><tbody>
-  ${shs.map(([id,x])=>`<tr data-sid="${esc(id)}"><td><input data-sf="name" value="${esc(x.name)}"${dis}></td><td><input class="tm" data-sf="start" value="${esc(x.start)}"${dis}></td><td><input class="tm" data-sf="end" value="${esc(x.end)}"${dis}></td><td><input class="w2" data-sf="brk" value="${esc(x.brk??1)}" inputmode="decimal"${dis}></td><td><input type="checkbox" data-sf="paidBrk"${x.paidBrk?' checked':''}${dis}></td><td class="num">${fh(shiftHrs(x)??0)}${tmn(x.end)<=tmn(x.start)?' <span class="hint">ข้ามวัน</span>':''}</td><td>${ed?`<button class="copyb" data-sdel="${esc(id)}">ลบ</button>`:''}</td></tr>`).join('')}
-  </tbody></table></div>${ed?`<div class="adj"><input id="nsName" placeholder="ชื่อกะ เช่น กะเช้า"><input id="nsStart" class="tm" placeholder="08:00"><input id="nsEnd" class="tm" placeholder="17:00"><input id="nsBrk" class="w2" placeholder="1" inputmode="decimal"><button class="pri" id="nsAdd">+ เพิ่มกะ</button></div>`:''}</div>
+  <div class="scroll"><table class="mini"><thead><tr><th>ชื่อกะ</th><th>เข้า</th><th>ออก</th><th>พัก (ชม.)</th><th>พักจ่ายเงิน</th><th>เข้าได้<br>ทุกเวลา</th><th>ชม.ทำงาน</th><th></th></tr></thead><tbody>
+  ${shs.map(([id,x])=>`<tr data-sid="${esc(id)}"><td><input data-sf="name" value="${esc(x.name)}"${dis}></td><td><input class="tm" data-sf="start" value="${esc(x.start)}"${dis}></td><td><input class="tm" data-sf="end" value="${esc(x.end)}"${dis}></td><td><input class="w2" data-sf="brk" value="${esc(x.brk??1)}" inputmode="decimal"${dis}></td><td><input type="checkbox" data-sf="paidBrk"${x.paidBrk?' checked':''}${dis}></td><td><input type="checkbox" data-sf="flex"${x.flex?' checked':''}${dis} title="ไม่นับสาย ไม่ตัดเวลาที่เข้าก่อน — นับชั่วโมงจากเวลาเข้า-ออกจริง"></td><td class="num">${fh(shiftHrs(x)??0)}${x.flex?' <span class="hint">ยืดหยุ่น</span>':tmn(x.end)<=tmn(x.start)?' <span class="hint">ข้ามวัน</span>':''}</td><td>${ed?`<button class="copyb" data-sdel="${esc(id)}">ลบ</button>`:''}</td></tr>`).join('')}
+  </tbody></table></div>${ed?`<div class="adj"><input id="nsName" placeholder="ชื่อกะ เช่น กะเช้า"><input id="nsStart" class="tm" placeholder="08:00"><input id="nsEnd" class="tm" placeholder="17:00"><input id="nsBrk" class="w2" placeholder="1" inputmode="decimal"><label class="hint" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" id="nsFlex"> เข้าได้ทุกเวลา</label><button class="pri" id="nsAdd">+ เพิ่มกะ</button></div>`:''}</div>
  <div class="card"><h3>วันหยุดพิเศษ <span class="hint" style="font-weight:400">ชั่วโมงเกินกะในวันนี้คิด OT วันหยุด</span></h3>
   <ul class="hol">${holK.map(([k,n])=>`<li><b>${esc(k)}</b> ${esc(n)} ${ed?`<button class="copyb" data-hdel="${esc(k)}">ลบ</button>`:''}</li>`).join('')||'<li class="hint">ยังไม่มี</li>'}</ul>
   ${ed?`<div class="adj"><input type="date" id="hDate"><input id="hName" placeholder="ชื่อวันหยุด"><button id="hAdd">+ เพิ่ม</button></div>`:''}
@@ -1132,13 +1133,13 @@ function renderRoster(){const host=$('roster');if(!db){host.innerHTML='<div clas
    return`<td class="rc${off?' off':''}${dt.sh?' set':''}"><select data-re="${esc(id)}" data-rd="${d}" title="${esc(lab)}"${dis}><option value="">${esc(off&&!dt.sh?lab:'·')}</option>${shs.map(([sid,x])=>`<option value="${esc(sid)}"${dt.sh===sid?' selected':''}>${esc(shiftLabel(x))}</option>`).join('')}<option value="OFF"${dt.sh==='OFF'?' selected':''}>หยุด</option></select><span>${esc(dt.sh==='OFF'?'หยุด':dt.sh?shiftLabel(shifts[dt.sh]):lab)}</span></td>`}).join('')}</tr>`}).join('')}
   </tbody></table></div></div>`}
 $('roster').addEventListener('change',async ev=>{const t=ev.target;if(!can.time())return;
- if(t.dataset.sf){const id=t.closest('tr').dataset.sid,x={...shifts[id]};const f=t.dataset.sf;x[f]=f==='paidBrk'?t.checked:f==='brk'?(parseFloat(t.value)||0):t.value.trim();if(f==='start'||f==='end')x[f]=hm(x[f])||x[f];try{await db.doc('shifts/'+id).set(x);addLog('shift',`แก้กะ ${x.name} ${x.start}–${x.end}`)}catch(e){}}
+ if(t.dataset.sf){const id=t.closest('tr').dataset.sid,x={...shifts[id]};const f=t.dataset.sf;x[f]=f==='paidBrk'||f==='flex'?t.checked:f==='brk'?(parseFloat(t.value)||0):t.value.trim();if(f==='start'||f==='end')x[f]=hm(x[f])||x[f];try{await db.doc('shifts/'+id).set(x);addLog('shift',`แก้กะ ${x.name} ${x.start}–${x.end}`)}catch(e){}}
  else if(t.dataset.rdef){const id=t.dataset.rdef,e=emps[id];try{await db.doc('employees/'+id).set({...e,shift:t.value});addLog('shift',`ตั้งกะหลัก ${e.nick} = ${shiftLabel(shifts[t.value])||'ชม.ปกติ'}`)}catch(err){}}
  else if(t.dataset.re){const id=t.dataset.re,d=t.dataset.rd,en=ent(id);en.detail=en.detail||{};const o={...(en.detail[d]||{})};if(t.value)o.sh=t.value;else delete o.sh;if(Object.keys(o).length)en.detail[d]=o;else delete en.detail[d];
   if(t.value==='OFF'&&!en.days[d])en.days[d]='OFF';save(id);if(meta.closedAt)addLog('shift',`แก้กะ ${emps[id]?.nick} วันที่ ${d} = ${t.value==='OFF'?'หยุด':shiftLabel(shifts[t.value])||'กะหลัก'}`);renderRoster()}
  else if(t.id==='cfRound'){}});
 $('roster').addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b||!can.time())return;
- if(b.id==='nsAdd'){const name=$('nsName').value.trim(),st=hm($('nsStart').value),en=hm($('nsEnd').value);if(!name||!st||!en){b.textContent='กรอกชื่อ/เวลาให้ครบ';return}const id='s'+Date.now().toString(36);try{await db.doc('shifts/'+id).set({name,start:st,end:en,brk:parseFloat($('nsBrk').value)||1,paidBrk:false});addLog('shift',`เพิ่มกะ ${name} ${st}–${en}`)}catch(e){}}
+ if(b.id==='nsAdd'){const name=$('nsName').value.trim(),st=hm($('nsStart').value),en=hm($('nsEnd').value);if(!name||!st||!en){b.textContent='กรอกชื่อ/เวลาให้ครบ';return}const id='s'+Date.now().toString(36);try{await db.doc('shifts/'+id).set({name,start:st,end:en,brk:parseFloat($('nsBrk').value)||1,paidBrk:false,flex:$('nsFlex').checked});addLog('shift',`เพิ่มกะ ${name} ${st}–${en}`)}catch(e){}}
  else if(b.dataset.sdel){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='ยืนยันลบ?';return}try{await db.doc('shifts/'+b.dataset.sdel).delete();addLog('shift',`ลบกะ ${shifts[b.dataset.sdel]?.name}`)}catch(e){}}
  else if(b.id==='hAdd'){const k=$('hDate').value;if(!k)return;saveCfg({holidays:{...(cfg.holidays||{}),[k]:$('hName').value.trim()||'วันหยุดพิเศษ'}},`เพิ่มวันหยุดพิเศษ ${k}`)}
  else if(b.dataset.hdel){const h={...(cfg.holidays||{})};delete h[b.dataset.hdel];saveCfg({holidays:h},`ลบวันหยุดพิเศษ ${b.dataset.hdel}`)}
@@ -1170,7 +1171,7 @@ function buildRecs(){const {rows,map}=fimp;const pair=map.in!=null&&map.out!=nul
   let h='',shl='';if(e&&tin!=null&&tout!=null){const dt=ents[id]?.detail?.[D]||{},sh=shiftOf(e,dt);let st=sh?tmn(sh.start):tmn(e.shiftIn),brk=sh?(sh.paidBrk?0:(+sh.brk||0)):null;
    if(brk==null){const a=tmn(e.shiftIn),b=tmn(e.shiftOut);let sp=a!=null&&b!=null?b-a:0;if(sp<=0)sp+=1440;brk=Math.max(0,sp/60-(+e.std||0))}
    shl=sh?shiftLabel(sh):(e.shiftIn?`${e.shiftIn}–${e.shiftOut}`:'');let a=tin,b=tout;if(b<=a){b+=1440;fl.push(['i','ทำงานข้ามวัน'])}
-   if(st!=null){const late=a-st;if(late>5&&late<360)fl.push(['w',`มาสาย ${late} นาที`]);if(a<st&&st-a<180){if(st-a>30)fl.push(['w',`เข้าก่อนกะ ${st-a} นาที (ไม่นับ · ถ้าวันนี้เปลี่ยนกะ ให้ตั้งที่ตารางกะ)`]);a=st}}
+   if(st!=null&&!(sh?.flex||e.shiftType==='flex')){const late=a-st;if(late>5&&late<360)fl.push(['w',`มาสาย ${late} นาที`]);if(a<st&&st-a<180){if(st-a>30)fl.push(['w',`เข้าก่อนกะ ${st-a} นาที (ไม่นับ · ถ้าวันนี้เปลี่ยนกะ ให้ตั้งที่ตารางกะ)`]);a=st}}
    let mins=b-a-brk*60;const rd=+cfg.round||0;mins=Math.max(0,rd?Math.floor(mins/rd)*rd:mins);h=String(+(mins/60).toFixed(2))}
   const lvl=fl.some(f=>f[0]==='e')?'e':fl.some(f=>f[0]==='w')?'w':'ok';out.push({...o,id,D,inP,tin,tout,h,shl,fl,lvl,use:lvl==='ok'})}
  out.sort((a,b)=>a.date.localeCompare(b.date)||String(a.code).localeCompare(String(b.code),'th',{numeric:true}));fimp.recs=out}
