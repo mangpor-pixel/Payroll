@@ -23,6 +23,7 @@ input,select{background:var(--pan);border:1px solid var(--ln);border-radius:8px;
 .num{font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #memberBox{display:none!important}
+body:has(.ov:not([hidden])) #saOut{display:none}
 </style>
 </head>
 <body>
@@ -282,7 +283,7 @@ textarea{width:100%;font:14px/1.4 inherit;background:var(--pan);color:var(--ink)
 <style>
 .ov{position:fixed;inset:0;background:rgb(0 0 0/.35);z-index:10;display:flex;justify-content:flex-end}
 .ov[hidden]{display:none}
-.drw{background:var(--pan);width:min(880px,100%);height:100%;overflow:auto;padding:18px;box-shadow:-8px 0 30px rgb(0 0 0/.2)}
+.drw{background:var(--pan);width:min(1280px,100%);height:100%;overflow:auto;padding:18px;box-shadow:-8px 0 30px rgb(0 0 0/.2)}
 .drw h2{margin:0;font-size:24px;line-height:1.1}
 .drw .sub{color:var(--mut);margin:4px 0 14px}
 .dh{display:flex;justify-content:space-between;gap:10px;align-items:start}
@@ -291,6 +292,10 @@ textarea{width:100%;font:14px/1.4 inherit;background:var(--pan);color:var(--ink)
 .dt input{width:100%;min-height:36px;padding:4px 6px}.dt .w2{width:58px}.dt .nt{min-width:140px}.dt .df{font-size:12px;white-space:nowrap;min-width:78px}.dt tr.nsr td:first-child{color:var(--bad);font-weight:600}
 .dt .w{width:70px}.dt .tm{width:72px}
 .dt button{min-height:36px;padding:4px 8px;font-size:12px}
+.dt{width:100%;table-layout:auto}.dt td,.dt th{padding:3px 3px}
+.dt .w{width:62px}.dt .w2{width:54px}.dt .tm{width:66px}.dt select{min-height:36px;padding:4px 6px;font-size:13px;max-width:110px}
+.dt input{font-size:14px}.dt .nt{min-width:120px}
+@media(max-width:1300px){.drw{width:100%;border-radius:0}}
 .sum{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:14px 0;padding:14px;background:var(--soft);border-radius:10px;font-variant-numeric:tabular-nums}
 .sum .tt{font-weight:600;font-size:20px;border-top:1px solid var(--ln);padding-top:6px}
 .adj{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
