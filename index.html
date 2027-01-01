@@ -401,7 +401,7 @@ nav a.on{color:#fff;background:rgb(255 90 31/.16);box-shadow:inset 3px 0 0 var(-
 (function(){if(window.claude)return;
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 let URL_=LS.get('pr_url')||'',TOK=LS.get('pr_tok')||'',ME=null,SSID='';try{ME=JSON.parse(LS.get('pr_me')||'null');SSID=LS.get('pr_ss')||''}catch(e){}
-const VER='1 ม.ค. 70 · ประกันสังคม';const SA=window.__SA={ver:VER,get role(){return ME?.role},get me(){return ME}};
+const VER='1 ม.ค. 70 · ยอดสุทธิ';const SA=window.__SA={ver:VER,get role(){return ME?.role},get me(){return ME}};
 async function post(body,noAuth){if(!URL_)throw new Error('NO_URL');
  const r=await fetch(URL_,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(noAuth?body:{...body,token:TOK}),redirect:'follow'});
  const j=await r.json();if(j&&j.error){const e=new Error(j.error);e.code=j.error;throw e}return j}
@@ -643,7 +643,7 @@ function renderDash(){const host=$('dash');if(!db||!Object.keys(brs).length){hos
  const bl=Object.entries(brs).sort((a,b)=>(a[1].order??0)-(b[1].order??0)),bcol=Object.fromEntries(bl.map(([b],i)=>[b,SC[i]||'var(--mut)']));
  const closed=!!(k===pid(cur)?meta.locked:allP[k]?.locked);
  const otShare=T.gross?T.ot/T.gross*100:0,cph=T.hrs?T.gross/T.hrs:0;
- const head=`<div class="dhead"><div><h2>ค่าแรงงวดนี้ <b>฿${esc(fm(T.gross).replace(/\.00$/,''))}</b>${PT?`<br><span style="font-size:.55em;color:var(--mut);font-weight:500">${pct(T.gross,PT.gross)>=0?'สูงกว่า':'ต่ำกว่า'}งวดก่อน ${Math.abs(pct(T.gross,PT.gross)||0).toFixed(1)}%</span>`:''}</h2>
+ const head=`<div class="dhead"><div><h2>ค่าแรงงวดนี้ <b>฿${esc(fm(T.net).replace(/\.00$/,''))}</b>${PT?`<br><span style="font-size:.55em;color:var(--mut);font-weight:500">ยอดจ่ายสุทธิ · ${pct(T.net,PT.net)>=0?'สูงกว่า':'ต่ำกว่า'}งวดก่อน ${Math.abs(pct(T.net,PT.net)||0).toFixed(1)}%</span>`:''}</h2>
   <p>${esc(S.label)} · ${T.head} คน ${bl.length} สาขา${closed?'':'<span class="pill">ยังไม่ปิดงวด — ตัวเลขอาจยังไม่ครบ</span>'}</p></div>
   <p style="margin:0">OT คิดเป็น <b style="color:var(--ink)">${otShare.toFixed(1)}%</b> ของค่าแรงรวม · ต้นทุนเฉลี่ย <b style="color:var(--ink)">${fm(cph)}</b> บาทต่อชั่วโมงทำงาน${T.ab?` · ขาดงาน <b style="color:var(--bad)">${T.ab}</b> วัน`:''}</p></div>`;
  const kp=[['ค่าแรงรวม (ก่อนหัก)',fm(T.gross),delta(T.gross,PT?.gross,true)],['ยอดจ่ายสุทธิ',fm(T.net),delta(T.net,PT?.net,true)],['ค่า OT สุทธิ',fm(T.ot),delta(T.ot,PT?.ot,true)],
